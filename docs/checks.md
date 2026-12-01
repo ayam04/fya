@@ -17,14 +17,12 @@ Read-only checks. Minimum profile: `passive`.
 |-------|----------|---------------|-----|
 | `web.security_headers` | info - medium | A05:2021 Security Misconfiguration | CWE-693, CWE-319, CWE-1021, CWE-200 |
 | `web.version_disclosure` | low | A05:2021 Security Misconfiguration | CWE-200 |
-| `web.insecure_cookies` | low - medium | A05:2021 Security Misconfiguration | CWE-614 |
-| `web.cookie_flags` | low | A05:2021 Security Misconfiguration | CWE-1004, CWE-614 |
+| `web.insecure_cookies` | low - medium | A05:2021 Security Misconfiguration | CWE-1004, CWE-614 |
 
 Notes: `web.security_headers` reports separately on missing
 Content-Security-Policy (medium, CWE-693), Strict-Transport-Security (medium,
 CWE-319), X-Content-Type-Options (low, CWE-693), clickjacking protection (low,
-CWE-1021), and Referrer-Policy (info, CWE-200). `web.insecure_cookies` is medium
-when the `HttpOnly` flag is missing, otherwise low. `web.cookie_flags` reports cookies missing `HttpOnly` (CWE-1004), and on HTTPS targets, cookies missing `Secure` (CWE-614).
+CWE-1021), and Referrer-Policy (info, CWE-200). `web.insecure_cookies` reports missing `HttpOnly` (CWE-1004) with medium severity, missing `Secure` on HTTPS targets (CWE-614) with low severity, and cookies without a `SameSite` policy with low severity.
 
 ## Web active
 

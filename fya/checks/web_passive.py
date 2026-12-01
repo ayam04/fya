@@ -62,16 +62,21 @@ class SecurityHeaders(Check):
         base = ctx.target.base_url()
         if not base:
             return
+
         response = ctx.http.get(base)
         if response is None:
             return
+
         present = {k.lower(): v for k, v in response.headers.items()}
         csp = present.get("content-security-policy", "")
+
         for header, (sev, title, desc, fix, category, cwe) in _HEADERS.items():
             if header == "x-frame-options" and "frame-ancestors" in csp:
                 continue
+
             if header == "strict-transport-security" and ctx.target.scheme != "https":
                 continue
+
             if header not in present:
                 yield Finding(
                     check=self.name,
@@ -99,11 +104,14 @@ class ServerDisclosure(Check):
         base = ctx.target.base_url()
         if not base:
             return
+
         response = ctx.http.get(base)
         if response is None:
             return
+
         for header in ("server", "x-powered-by", "x-aspnet-version"):
             value = response.headers.get(header)
+
             if value and any(ch.isdigit() for ch in value):
                 yield Finding(
                     check=self.name,
@@ -132,31 +140,113 @@ class InsecureCookies(Check):
         base = ctx.target.base_url()
         if not base:
             return
+
         response = ctx.http.get(base)
         if response is None:
             return
+
+        is_https = ctx.target.scheme == "https"
+
         for cookie in response.cookies:
-            issues = []
-            if ctx.target.scheme == "https" and not cookie.secure:
-                issues.append("Secure")
             rest = getattr(cookie, "_rest", {}) or {}
-            keys = {k.lower() for k in rest}
-            if "httponly" not in keys:
-                issues.append("HttpOnly")
-            if "samesite" not in keys:
-                issues.append("SameSite")
-            if issues:
-                yield Finding(
-                    check=self.name,
-                    title=f"Cookie '{cookie.name}' missing flags: {', '.join(issues)}",
-                    severity=Severity.MEDIUM if "HttpOnly" in issues else Severity.LOW,
-                    confidence=Confidence.HIGH,
-                    category="A05:2021 Security Misconfiguration",
-                    cwe="CWE-614",
-                    description=f"The cookie '{cookie.name}' is set without the {', '.join(issues)} "
-                    "attribute(s), weakening protection against theft and cross-site request forgery.",
-                    remediation="Set Secure, HttpOnly, and SameSite on session and auth cookies.",
-                    location=base,
-                    evidence=f"Set-Cookie: {cookie.name}=...",
-                    references=["https://owasp.org/www-community/controls/SecureCookieAttribute"],
+            attributes = {key.lower(): value for key, value in rest.items()}
+
+            same_site = attributes.get("samesite")
+            same_site_none = (
+                same_site is not None
+                and str(same_site).lower() == "none"
+            )
+
+            # Check HttpOnly independently.
+            if "httponly" not in attributes:
+                yield self._cookie_finding(
+                    base=base,
+                    cookie_name=cookie.name,
+                    flag="HttpOnly",
+                    cwe="CWE-1004",
+                    severity=Severity.MEDIUM,
+                    description=(
+                        f"The cookie '{cookie.name}' is not marked HttpOnly. "
+                        "Client-side JavaScript may be able to access it."
+                    ),
+                    remediation=(
+                        "Set the HttpOnly attribute unless client-side "
+                        "JavaScript intentionally needs access to the cookie."
+                    ),
                 )
+
+            # Avoid duplicate Secure findings for SameSite=None cookies.
+            if not cookie.secure and same_site_none:
+                yield self._cookie_finding(
+                    base=base,
+                    cookie_name=cookie.name,
+                    flag="SameSite=None without Secure",
+                    cwe="CWE-614",
+                    severity=Severity.LOW,
+                    description=(
+                        f"The cookie '{cookie.name}' uses SameSite=None "
+                        "without the Secure attribute."
+                    ),
+                    remediation=(
+                        "Add the Secure attribute when using SameSite=None."
+                    ),
+                )
+
+            elif is_https and not cookie.secure:
+                yield self._cookie_finding(
+                    base=base,
+                    cookie_name=cookie.name,
+                    flag="Secure",
+                    cwe="CWE-614",
+                    severity=Severity.LOW,
+                    description=(
+                        f"The cookie '{cookie.name}' is served over HTTPS "
+                        "but is not marked Secure."
+                    ),
+                    remediation=(
+                        "Add the Secure attribute to cookies served over HTTPS."
+                    ),
+                )
+
+            # Check whether a SameSite policy is specified.
+            if same_site is None:
+                yield self._cookie_finding(
+                    base=base,
+                    cookie_name=cookie.name,
+                    flag="SameSite",
+                    cwe=None,
+                    severity=Severity.LOW,
+                    description=(
+                        f"The cookie '{cookie.name}' does not specify a "
+                        "SameSite policy."
+                    ),
+                    remediation=(
+                        "Set an appropriate SameSite policy, such as Lax or Strict."
+                    ),
+                )
+
+    def _cookie_finding(
+        self,
+        base,
+        cookie_name,
+        flag,
+        cwe,
+        severity,
+        description,
+        remediation,
+    ) -> Finding:
+        return Finding(
+            check=self.name,
+            title=f"Cookie '{cookie_name}' missing or misconfigured {flag}",
+            severity=severity,
+            confidence=Confidence.HIGH,
+            category="A05:2021 Security Misconfiguration",
+            cwe=cwe,
+            description=description,
+            remediation=remediation,
+            location=base,
+            evidence=f"Set-Cookie: {cookie_name}=...",
+            references=[
+                "https://owasp.org/www-community/controls/SecureCookieAttribute"
+            ],
+        )

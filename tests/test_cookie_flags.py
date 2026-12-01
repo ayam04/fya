@@ -27,7 +27,7 @@ def test_cookie_flags_missing_flags(serve_app):
 
     findings = [
         f for f in result.findings
-        if f.check == "web.cookie_flags"
+        if f.check == "web.insecure_cookies"
     ]
 
     assert findings
