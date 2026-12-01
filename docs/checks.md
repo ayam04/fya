@@ -1,6 +1,6 @@
 # Check catalog
 
-This is the full set of **92 checks** that ship in `fya/checks/`, grouped by area.
+This is the full set of **91 checks** that ship in `fya/checks/`, grouped by area.
 Each row lists the check `name` (its dotted id), the severity range it can emit,
 the OWASP Top 10 or OWASP MASVS category it maps to, and the CWE it references.
 

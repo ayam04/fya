@@ -6,6 +6,7 @@ from ..registry import Check, register
 _CATEGORY = "A05:2021 Security Misconfiguration"
 _COOP_OK = {"same-origin", "same-origin-allow-popups", "restrict-properties"}
 
+
 @register
 class ModernHeaders(Check):
     name = "web.modern_headers"
@@ -63,6 +64,8 @@ class ModernHeaders(Check):
             evidence=evidence,
             references=["https://owasp.org/www-project-secure-headers/"],
         )
+
+
 @register
 class CookieScope(Check):
     name = "web.cookie_scope"
